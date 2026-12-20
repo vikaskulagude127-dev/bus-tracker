@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.env
+.env.local
+.env.*.local
+backend/src/data/local-db.json
+*.log
+.DS_Store
+
+.vercel
+.env*.local
+*service-account*.json
+*firebase-adminsdk*.json
+.vercel
+.env.local
+*.pem

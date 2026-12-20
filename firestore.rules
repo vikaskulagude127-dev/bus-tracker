@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function getUserRole() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : null;
+    }
+
+    function isAdmin() {
+      return getUserRole() == 'admin';
+    }
+
+    function isDriver() {
+      return getUserRole() == 'driver';
+    }
+
+    function isStudent() {
+      return getUserRole() == 'student';
+    }
+
+    // Users collection: users read/update own safe profile; admins manage all
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isSignedIn() && request.auth.uid == userId && request.resource.data.role == 'student';
+      allow update: if isSignedIn() && (isAdmin() || (request.auth.uid == userId && request.resource.data.role == resource.data.role));
+      allow delete: if isAdmin();
+    }
+
+    // Students: student can read/update own preferences; admin can manage all; drivers read minimal boarding roster
+    match /students/{studentId} {
+      allow read: if isSignedIn() && (request.auth.uid == studentId || resource.data.userId == request.auth.uid || isAdmin() || isDriver());
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isStudent() && (request.auth.uid == studentId || resource.data.userId == request.auth.uid));
+    }
+
+    // Drivers: driver reads own record; students see only masked contact/bus info via API; admin manages all
+    match /drivers/{driverId} {
+      allow read: if isSignedIn() && (request.auth.uid == driverId || resource.data.userId == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // Public/authenticated transport catalog
+    match /buses/{busId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /routes/{routeId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /stops/{stopId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /schedules/{scheduleId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Trips: drivers can update their own active trip; admins manage all; authenticated users read
+    match /trips/{tripId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() || isDriver();
+      allow delete: if isAdmin();
+    }
+
+    // Live Locations: drivers/admins write; authenticated users read
+    match /liveLocations/{busId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isDriver();
+    }
+
+    // Attendance: strictly student's own records, driver write on scan, admin full access
+    match /attendance/{recordId} {
+      allow read: if isAdmin() || (isStudent() && resource.data.studentId == request.auth.uid);
+      allow create: if isAdmin() || isDriver();
+      allow update, delete: if isAdmin();
+    }
+
+    // Bus passes: student reads own pass; admin manages all
+    match /busPasses/{passId} {
+      allow read: if isAdmin() || (isStudent() && resource.data.studentId == request.auth.uid);
+      allow write: if isAdmin();
+    }
+
+    // Notifications: user reads own or global/route broadcast; admin creates/manages
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.targetAudience == 'all' ||
+        resource.data.targetAudience == getUserRole()
+      );
+      allow update: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+      allow create, delete: if isAdmin();
+    }
+
+    // Complaints: students create & read own; admins read & respond to all
+    match /complaints/{complaintId} {
+      allow read: if isAdmin() || (isStudent() && resource.data.studentId == request.auth.uid);
+      allow create: if isStudent() && request.resource.data.studentId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Breakdowns, Replacements, Deviations, Emergency Alerts
+    match /breakdowns/{id} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || isDriver();
+      allow update, delete: if isAdmin();
+    }
+
+    match /replacementAssignments/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /emergencyAlerts/{id} {
+      allow read: if isAdmin() || isDriver();
+      allow create: if isAdmin() || isDriver();
+      allow update, delete: if isAdmin();
+    }
+
+    match /routeDeviations/{id} {
+      allow read: if isAdmin() || isDriver();
+      allow write: if isAdmin();
+    }
+
+    match /transportReports/{id} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

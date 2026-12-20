@@ -1,0 +1,10 @@
+**/node_modules
+frontend/dist
+backend/src/data/local-db.json
+backend/tests
+**/.env
+**/.DS_Store
+**/.env.local
+setup-firebase.ps1
+**/*service-account*.json
+**/*firebase-adminsdk*.json
